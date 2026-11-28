@@ -146,6 +146,11 @@ resource "aws_bedrockagentcore_harness" "this" {
     text = var.instruction
   }
 
+  # Without this, the harness gets its full recommended built-in tool set,
+  # including shell, filesystem, web_fetch and subagent. An intake agent needs
+  # none of them, and a public visitor could steer web_fetch at any URL.
+  allowed_tools = var.allowed_tools
+
   # Cost and blast-radius caps for a public demo.
   max_iterations  = var.max_iterations
   max_tokens      = var.max_tokens

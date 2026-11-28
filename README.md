@@ -112,14 +112,16 @@ Design choices in `modules/agentcore-harness/`:
   memory resource to pay for or clean up.
 - **Caps** on iterations, output tokens, invocation time and session lifetime,
   so a public demo cannot run up a bill.
+- **Tools locked down.** An omitted `allowed_tools` gives the harness's full
+  built-in set (shell, filesystem, web_fetch, subagent) and about 3,000 extra
+  input tokens per model call. The demo allows only `todo_write`, and the CI
+  apply role is denied InvokeHarness, InvokeAgentRuntime and
+  InvokeAgentRuntimeCommand.
 - **Public network mode.** VPC mode needs ECR, S3 and Bedrock endpoints, which
   cost money around the clock; add it as a separate hardened module.
 
 ## Not yet verified / next
 
-- First harness apply has not been run. Built-in shell and file tools may be
-  on by default for harness sessions; check the harness's tool list after the
-  first apply and restrict `allowed_tools` if so.
 - First real apply has not been run. The IAM policy for the apply role should be
   tightened with IAM Access Analyzer after the first run.
 - Connect demo module (chat-only first; check current Connect pricing before

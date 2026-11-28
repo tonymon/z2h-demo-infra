@@ -229,6 +229,19 @@ data "aws_iam_policy_document" "apply" {
     ]
     resources = ["arn:aws:bedrock-agentcore:${var.region}:${local.account_id}:*"]
   }
+  # The *AgentRuntime* and *Harness* wildcards above also match the data-plane
+  # calls. CI deploys and tears down; it never talks to the agent or runs
+  # commands inside its runtime, so deny those explicitly.
+  statement {
+    sid    = "NoAgentInvocationFromCI"
+    effect = "Deny"
+    actions = [
+      "bedrock-agentcore:InvokeHarness",
+      "bedrock-agentcore:InvokeAgentRuntime",
+      "bedrock-agentcore:InvokeAgentRuntimeCommand",
+    ]
+    resources = ["*"]
+  }
   # AgentCore creates its service-linked roles on first use in an account.
   statement {
     sid       = "AgentCoreServiceLinkedRoles"
