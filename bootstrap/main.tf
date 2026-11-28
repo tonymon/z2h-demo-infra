@@ -37,11 +37,13 @@ locals {
   account_id   = data.aws_caller_identity.current.account_id
   state_bucket = "z2h-demo-tfstate-${local.account_id}"
 
-  # OIDC subject claims GitHub will present.
-  plan_subjects = ["repo:${var.github_repo}:pull_request"]
+  # OIDC subject claims GitHub presents. This repo's tokens carry the ID form
+  # (repo:owner@owner_id/name@repo_id:...), which CloudTrail showed on the
+  # first reaper run; the plain owner/name form is never sent.
+  plan_subjects = ["repo:${var.github_oidc_repo}:pull_request"]
   apply_subjects = [
-    "repo:${var.github_repo}:environment:demo",        # manual approval required
-    "repo:${var.github_repo}:environment:demo-reaper", # nightly teardown, no approver
+    "repo:${var.github_oidc_repo}:environment:demo",        # manual approval required
+    "repo:${var.github_oidc_repo}:environment:demo-reaper", # nightly teardown, no approver
   ]
 }
 
