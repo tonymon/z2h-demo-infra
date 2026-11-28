@@ -1,4 +1,7 @@
-# Demo 1: a Bedrock agent, deployed and destroyed from CI.
+# Demo 1: a Bedrock AgentCore harness agent, deployed and destroyed from CI.
+#
+# Bedrock Agents (now "Agents Classic") is closed to accounts without prior use
+# since July 30, 2026, so this demo runs on AgentCore's managed harness.
 #
 # State lives in the S3 bucket created by bootstrap/. Bucket and key are passed
 # at init time (see Makefile and the workflows) so no account IDs are committed.
@@ -11,7 +14,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.0"
+      version = "~> 6.73"
     }
   }
 }
@@ -34,7 +37,7 @@ provider "aws" {
 }
 
 module "agent" {
-  source           = "../../modules/bedrock-agent"
+  source           = "../../modules/agentcore-harness"
   demo_name        = "bedrock-agent"
   foundation_model = var.foundation_model
 }

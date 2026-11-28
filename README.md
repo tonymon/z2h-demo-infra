@@ -12,7 +12,7 @@ show the bill.*
 | Path | Purpose |
 |---|---|
 | `bootstrap/` | One-time, applied by hand: S3 state bucket, GitHub OIDC trust, a read-only **plan** role, a scoped **apply** role, and a monthly budget alarm. |
-| `modules/bedrock-agent/` | A Bedrock agent, its least-privilege service role and a `live` alias. |
+| `modules/agentcore-harness/` | A Bedrock AgentCore harness (AWS's managed agent loop) and its least-privilege execution role. |
 | `demos/bedrock-agent/` | Root stack for demo 1. Remote state in S3 with native locking. |
 | `.github/workflows/plan.yml` | On PRs: format check, Checkov scan, validate, plan with a **read-only** role. |
 | `.github/workflows/apply.yml` | Manual `demo-up`, behind the `demo` environment's required reviewer. |
@@ -26,8 +26,9 @@ show the bill.*
   `environment:demo`, `environment:demo-reaper`). See `bootstrap/main.tf`.
 - **Separation of duties.** Pull requests can only *read* (plan role).
   Changes require a human approval on the `demo` environment.
-- **Blast-radius limits.** The apply role can only touch Bedrock agents and
-  IAM roles named `z2h-demo-*`, and can only pass them to Bedrock.
+- **Blast-radius limits.** The apply role can only touch AgentCore resources in
+  this account and region and IAM roles named `z2h-demo-*`, and can only pass
+  those roles to AgentCore.
 - **Wrong-account protection.** The provider sets `allowed_account_ids`; the
   Makefile verifies the profile's account before every command.
 - **Nothing lingers.** Nightly reaper plus a monthly budget alarm.
@@ -72,10 +73,11 @@ check with `allowed_account_ids`.
 ## Least-privilege notes
 
 - The **plan** role (used on pull requests) can read only: the Terraform state
-  object, Bedrock agent metadata and the `z2h-demo-*` IAM roles. It cannot read
+  object, AgentCore harness metadata and the `z2h-demo-*` IAM roles. It cannot read
   application data such as DynamoDB tables or other S3 objects.
-- The **apply** role can create and delete only Bedrock agents and IAM roles
-  named `z2h-demo-*`, and may pass them only to Bedrock.
+- The **apply** role can create and delete only AgentCore harnesses (with the
+  runtime, workload identity and memory a harness creates) and IAM roles named
+  `z2h-demo-*`, and may pass them only to AgentCore.
 
 ## Recording a demo (the cost-receipt format)
 
@@ -96,8 +98,28 @@ make up   MODEL=<model-or-inference-profile-id>
 make down
 ```
 
+## Why AgentCore and not Bedrock Agents
+
+Bedrock Agents became "Bedrock Agents Classic" on July 30, 2026 and no longer
+accepts new agents from accounts without Agents use in the previous 12 months
+(`CreateAgent` returns 403 "Bedrock Agents is in Maintenance Mode"). AWS points
+new work to Bedrock AgentCore. The harness is its config-only option: model,
+system prompt and limits, with no code or container to build.
+
+Design choices in `modules/agentcore-harness/`:
+
+- **Memory disabled.** Nothing a visitor says outlives the demo, and there is no
+  memory resource to pay for or clean up.
+- **Caps** on iterations, output tokens, invocation time and session lifetime,
+  so a public demo cannot run up a bill.
+- **Public network mode.** VPC mode needs ECR, S3 and Bedrock endpoints, which
+  cost money around the clock; add it as a separate hardened module.
+
 ## Not yet verified / next
 
+- First harness apply has not been run. Built-in shell and file tools may be
+  on by default for harness sessions; check the harness's tool list after the
+  first apply and restrict `allowed_tools` if so.
 - First real apply has not been run. The IAM policy for the apply role should be
   tightened with IAM Access Analyzer after the first run.
 - Connect demo module (chat-only first; check current Connect pricing before
