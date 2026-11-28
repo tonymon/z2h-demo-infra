@@ -128,7 +128,7 @@ data "aws_iam_policy_document" "apply_trust" {
 # Narrow, read-only. Used on pull requests. Cannot change anything and,
 # deliberately, cannot read application data (no DynamoDB, no S3 objects other
 # than the Terraform state, no Secrets Manager, no SES). It only sees what a
-# `terraform plan` of the demo stacks needs: Bedrock agent metadata, the
+# `terraform plan` of the demo stacks needs: AgentCore harness metadata, the
 # z2h-demo-* IAM roles, and the state file.
 
 resource "aws_iam_role" "plan" {
@@ -149,19 +149,22 @@ data "aws_iam_policy_document" "plan" {
     resources = ["${aws_s3_bucket.state.arn}/*"]
   }
   statement {
-    sid = "BedrockMetadataRead"
+    sid = "BedrockModelMetadataRead"
     actions = [
-      "bedrock:GetAgent",
-      "bedrock:GetAgentAlias",
-      "bedrock:ListAgents",
-      "bedrock:ListAgentAliases",
-      "bedrock:ListAgentVersions",
-      "bedrock:GetAgentVersion",
-      "bedrock:ListTagsForResource",
       "bedrock:GetFoundationModel",
       "bedrock:GetInferenceProfile",
     ]
     resources = ["*"]
+  }
+  statement {
+    sid = "AgentCoreMetadataRead"
+    actions = [
+      "bedrock-agentcore:GetHarness",
+      "bedrock-agentcore:ListHarnesses",
+      "bedrock-agentcore:GetAgentRuntime",
+      "bedrock-agentcore:ListTagsForResource",
+    ]
+    resources = ["arn:aws:bedrock-agentcore:${var.region}:${local.account_id}:*"]
   }
   statement {
     sid = "DemoRoleRead"
@@ -198,17 +201,52 @@ data "aws_iam_policy_document" "apply" {
     resources = ["${aws_s3_bucket.state.arn}/*"]
   }
   statement {
-    sid = "BedrockAgents"
+    sid = "BedrockModelMetadata"
     actions = [
-      "bedrock:*Agent*",
-      "bedrock:TagResource",
-      "bedrock:UntagResource",
-      "bedrock:ListTagsForResource",
       "bedrock:GetFoundationModel",
       "bedrock:GetInferenceProfile",
       "bedrock:ListFoundationModels",
     ]
     resources = ["*"]
+  }
+  # AgentCore harness lifecycle. Creating a harness also creates the agent
+  # runtime and workload identity behind it (and memory, if enabled), so the
+  # caller needs those actions too. Scoped to this account and region.
+  statement {
+    sid = "AgentCoreHarnesses"
+    actions = [
+      "bedrock-agentcore:CreateHarness",
+      "bedrock-agentcore:GetHarness",
+      "bedrock-agentcore:UpdateHarness",
+      "bedrock-agentcore:DeleteHarness",
+      "bedrock-agentcore:ListHarnesses",
+      "bedrock-agentcore:CreateAgentRuntime",
+      "bedrock-agentcore:GetAgentRuntime",
+      "bedrock-agentcore:UpdateAgentRuntime",
+      "bedrock-agentcore:DeleteAgentRuntime",
+      "bedrock-agentcore:CreateWorkloadIdentity",
+      "bedrock-agentcore:GetWorkloadIdentity",
+      "bedrock-agentcore:DeleteWorkloadIdentity",
+      "bedrock-agentcore:CreateMemory",
+      "bedrock-agentcore:GetMemory",
+      "bedrock-agentcore:UpdateMemory",
+      "bedrock-agentcore:DeleteMemory",
+      "bedrock-agentcore:TagResource",
+      "bedrock-agentcore:UntagResource",
+      "bedrock-agentcore:ListTagsForResource",
+    ]
+    resources = ["arn:aws:bedrock-agentcore:${var.region}:${local.account_id}:*"]
+  }
+  # AgentCore creates its service-linked roles on first use in an account.
+  statement {
+    sid       = "AgentCoreServiceLinkedRoles"
+    actions   = ["iam:CreateServiceLinkedRole"]
+    resources = ["arn:aws:iam::${local.account_id}:role/aws-service-role/*"]
+    condition {
+      test     = "StringLike"
+      variable = "iam:AWSServiceName"
+      values   = ["*bedrock-agentcore.amazonaws.com"]
+    }
   }
   statement {
     sid = "DemoRolesOnly"
@@ -221,13 +259,13 @@ data "aws_iam_policy_document" "apply" {
     resources = ["arn:aws:iam::${local.account_id}:role/z2h-demo-*"]
   }
   statement {
-    sid       = "PassOnlyToBedrock"
+    sid       = "PassOnlyToAgentCore"
     actions   = ["iam:PassRole"]
     resources = ["arn:aws:iam::${local.account_id}:role/z2h-demo-*"]
     condition {
       test     = "StringEquals"
       variable = "iam:PassedToService"
-      values   = ["bedrock.amazonaws.com"]
+      values   = ["bedrock-agentcore.amazonaws.com"]
     }
   }
 }

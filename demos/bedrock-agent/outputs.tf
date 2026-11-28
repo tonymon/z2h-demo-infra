@@ -1,7 +1,7 @@
-output "agent_id" {
-  value = module.agent.agent_id
+output "harness_arn" {
+  value = module.agent.harness_arn
 }
 
-output "agent_alias_id" {
-  value = module.agent.agent_alias_id
+output "harness_name" {
+  value = module.agent.harness_name
 }
