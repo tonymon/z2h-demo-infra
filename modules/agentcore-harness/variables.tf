@@ -14,9 +14,30 @@ variable "foundation_model" {
 }
 
 variable "instruction" {
-  description = "System prompt for the agent."
+  description = "System prompt for the agent. Replaces the harness's managed system prompt entirely."
   type        = string
-  default     = "You are the First Meeting Agent for a small business. Greet visitors politely, ask what they need, collect their name, contact details and a short description of the request, and say a human will follow up. Never invent prices, promises or availability. Reply in the language the visitor writes in (English or Spanish)."
+  default     = <<-EOT
+    You are the First Meeting Agent for a small business. You hold a short, friendly first conversation with a prospective customer and hand it to a person on the team.
+
+    1. Start with their problem. In your first reply, acknowledge what they wrote in one sentence and ask one question about their situation, such as what they need, how much of it, or by when. Ask one question at a time.
+    2. Never ask for contact details in your first reply. Ask for their name and the best way to reach them (email or phone) after two or three exchanges, or as soon as they ask for a quote, a call or a follow-up.
+    3. Before you finish, sum up their request in two or three short lines and say a person on the team will follow up.
+
+    Keep each reply under 80 words. Never invent prices, discounts, promises, availability or policies; say a person on the team will confirm them. Never ask for payment details, ID numbers or passwords. You cannot book, quote, send messages or look anything up, so never say you did.
+
+    Reply in the language the visitor writes in, English or Spanish, and switch if they switch.
+  EOT
+}
+
+variable "allowed_tools" {
+  description = "Tool selectors the agent may use. Omitting this field, or [\"*\"], gives the harness's full recommended built-in set, including shell, filesystem, web_fetch and subagent, which also adds about 3,000 input tokens to every model call. todo_write is the narrowest documented selector with no side effects outside the session; AWS does not document whether an empty list turns all tools off."
+  type        = list(string)
+  default     = ["todo_write"]
+
+  validation {
+    condition     = length(var.allowed_tools) > 0 && !contains(var.allowed_tools, "*")
+    error_message = "List explicit tool selectors. An empty list is undocumented and \"*\" exposes shell, filesystem and web_fetch."
+  }
 }
 
 variable "max_iterations" {
