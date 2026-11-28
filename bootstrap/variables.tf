@@ -14,10 +14,10 @@ variable "region" {
   default = "us-east-1"
 }
 
-variable "github_repo" {
-  description = "owner/name of the GitHub repo allowed to assume the CI roles."
+variable "github_oidc_repo" {
+  description = "Repo part of the OIDC sub claim GitHub sends for this repo, in its ID form: owner@owner_id/name@repo_id. Pinning the IDs means a renamed or recreated repo with the same name cannot assume the CI roles."
   type        = string
-  default     = "tonymon/z2h-demo-infra"
+  default     = "tonymon@8713186/z2h-demo-infra@1459180567"
 }
 
 variable "monthly_budget_usd" {
