@@ -209,28 +209,20 @@ data "aws_iam_policy_document" "apply" {
     ]
     resources = ["*"]
   }
-  # AgentCore harness lifecycle. Creating a harness also creates the agent
-  # runtime and workload identity behind it (and memory, if enabled), so the
-  # caller needs those actions too. Scoped to this account and region.
+  # AgentCore harness lifecycle. CreateHarness runs further control-plane calls
+  # as the caller: the agent runtime, its versions and default endpoint, the
+  # workload identity, and memory if enabled. The first apply failed on
+  # CreateAgentRuntimeEndpoint, which the AWS caller table does not list, so
+  # these are wildcarded per resource family instead of named one by one.
+  # Scoped to this account and region; tighten with IAM Access Analyzer
+  # policy generation once a demo has run end to end.
   statement {
     sid = "AgentCoreHarnesses"
     actions = [
-      "bedrock-agentcore:CreateHarness",
-      "bedrock-agentcore:GetHarness",
-      "bedrock-agentcore:UpdateHarness",
-      "bedrock-agentcore:DeleteHarness",
-      "bedrock-agentcore:ListHarnesses",
-      "bedrock-agentcore:CreateAgentRuntime",
-      "bedrock-agentcore:GetAgentRuntime",
-      "bedrock-agentcore:UpdateAgentRuntime",
-      "bedrock-agentcore:DeleteAgentRuntime",
-      "bedrock-agentcore:CreateWorkloadIdentity",
-      "bedrock-agentcore:GetWorkloadIdentity",
-      "bedrock-agentcore:DeleteWorkloadIdentity",
-      "bedrock-agentcore:CreateMemory",
-      "bedrock-agentcore:GetMemory",
-      "bedrock-agentcore:UpdateMemory",
-      "bedrock-agentcore:DeleteMemory",
+      "bedrock-agentcore:*Harness*",
+      "bedrock-agentcore:*AgentRuntime*",
+      "bedrock-agentcore:*WorkloadIdentit*",
+      "bedrock-agentcore:*Memor*",
       "bedrock-agentcore:TagResource",
       "bedrock-agentcore:UntagResource",
       "bedrock-agentcore:ListTagsForResource",
