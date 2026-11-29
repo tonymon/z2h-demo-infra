@@ -18,7 +18,6 @@ show the bill.*
 | `.github/workflows/apply.yml` | Manual `demo-up`, behind the `demo` environment's required reviewer. |
 | `.github/workflows/destroy.yml` | Manual `demo-down`, same gate. |
 | `.github/workflows/reaper.yml` | Nightly destroy of every demo stack (`demo-reaper` environment, no approver). |
-| `modules/agentcore-harness/cost.tf` | Tagged application inference profile, runtime log group, cost dashboard and hourly cost alarm. |
 | `docs/operating.md` | How to bootstrap an account, wire up GitHub, and re-bootstrap into a new account. |
 
 ## How a demo flows
@@ -48,8 +47,7 @@ nightly
 - **Wrong-account protection.** The providers set `allowed_account_ids`; the
   Makefile verifies the named profile's account before every command and never
   uses the default profile.
-- **Nothing lingers.** Nightly reaper plus monthly budget alarms. The runtime
-  log group is owned by Terraform (7-day retention), so destroy removes it.
+- **Nothing lingers.** Nightly reaper plus a monthly budget alarm.
 - **Policy as code.** Checkov runs on every PR (soft-fail at first; flip to
   hard-fail once findings are triaged).
 
@@ -84,53 +82,13 @@ Design choices in `modules/agentcore-harness/`:
 - **Public network mode.** VPC mode needs ECR, S3 and Bedrock endpoints, which
   cost money around the clock; add it as a separate hardened module.
 
-## Monitoring what it costs
-
-The question this demo answers for a customer: *"If I put an agent like this on
-my landing page, how do I know what it costs?"* Three layers, from slowest and
-most accurate to fastest and most detailed:
-
-| Layer | Source | Lag | Answers |
-|---|---|---|---|
-| Billing truth | Cost Explorer / CUR 2.0 / Budgets, by `Project`, `Demo`, `Customer` tags | ~24 h | What did it actually cost this month? |
-| Leading indicator | `AWS/Bedrock` token metrics x configured price, on a CloudWatch dashboard with an hourly alarm | minutes | Is it costing more than expected right now? |
-| Per conversation | X-Ray Transaction Search spans in `aws/spans` (`gen_ai.usage.*` token counts) | minutes | Which conversation was expensive, and why? |
-
-The piece that makes the first layer work is the **application inference
-profile**. On-demand Bedrock token spend does not carry the caller's resource
-tags; spend made through a tagged application inference profile does. The
-harness calls the profile, not the model, so the model line on the bill splits
-by tag like everything else.
-
-The estimate on the dashboard is tokens x the price you configure. It is a
-leading indicator, not the bill, and it covers model tokens only (not AgentCore
-runtime compute). Budgets alert after the fact and are not a spending cap; the
-caps that actually bound spend are the harness limits (iterations, output
-tokens, timeouts, session lifetime).
-
-Observability has its own cost: spans are billed as CloudWatch Logs ingestion,
-and only 1% of traces are indexed as trace summaries (the free tier).
-
-### Your account or ours
-
-- **The customer hosts it.** Everything lands in their account and their bill:
-  the same profile, dashboard, alarm and tag-filtered budget, delivered as the
-  Terraform in this repo.
-- **We run it for them.** One AWS account per customer under AWS Organizations.
-  Consolidated billing splits cost by account with no dependence on tagging
-  discipline, and Bedrock quotas are isolated, so one customer's traffic cannot
-  throttle another's. Pooling several customers in one account and charging
-  back by the `Customer` tag works for small cases, but one untagged resource
-  or one shared profile makes the chargeback wrong, and quotas are shared.
-
 ## Recording a demo (the cost-receipt format)
 
 1. Open a PR touching `demos/` and show the plan and the Checkov output.
 2. Merge, run **demo-up**, approve it.
 3. Demo the agent for 60 seconds.
 4. Run **demo-down**.
-5. Show the cost dashboard (`terraform output cost_dashboard_url`) while the
-   agent is live, then end on Cost Explorer filtered by tag `Project = z2h-demo-infra` (cost
+5. End on Cost Explorer filtered by tag `Project = z2h-demo-infra` (cost
    allocation tags must be activated in Billing; data lags up to ~24 hours, so
    show the previous day's receipt or the budget page if needed).
 

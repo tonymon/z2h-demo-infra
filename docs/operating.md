@@ -58,13 +58,6 @@ gh secret set TF_STATE_BUCKET    -R $R -b "$(terraform output -raw state_bucket)
 gh secret set AWS_ACCOUNT_ID     -R $R -b "$(aws sts get-caller-identity --profile <PROFILE> --query Account --output text)"
 gh variable set FOUNDATION_MODEL -R $R -b "<model or inference-profile id>"
 
-# Cost layer (optional; without prices the dashboard shows tokens only and no
-# cost alarm is created). Prices are USD per million tokens for that model,
-# from the Bedrock pricing page.
-gh secret set   ALARM_TOPIC_ARN           -R $R -b "$(terraform output -raw alerts_topic_arn)"
-gh variable set INPUT_PRICE_PER_MTOK_USD  -R $R -b "<input price>"
-gh variable set OUTPUT_PRICE_PER_MTOK_USD -R $R -b "<output price>"
-
 gh api -X PUT repos/$R/environments/demo-reaper
 gh api -X PUT repos/$R/environments/demo -F 'reviewers[][type]=User' -F 'reviewers[][id]=<your GitHub user id>'
 ```
@@ -76,38 +69,12 @@ settings, and apply the rest of the README's recommended GitHub settings.
 Bedrock models are available by default; Anthropic models need the one-time
 use-case form in the Bedrock console first.
 
-Confirm the SNS subscription email that bootstrap sends to `BUDGET_EMAIL`.
-
-Activate the cost allocation tags once they have appeared in Billing (up to 24
-hours after the first tagged resource exists). Until then the tag-filtered
-budget and Cost Explorer tag views read $0:
-
-```bash
-aws ce update-cost-allocation-tags-status --profile <PROFILE> \
-  --cost-allocation-tags-status TagKey=Project,Status=Active TagKey=Demo,Status=Active TagKey=Customer,Status=Active
-```
-
-Bootstrap switches X-Ray trace segments to CloudWatch Logs (Transaction
-Search). X-Ray creates the `aws/spans` log group with no expiry; set one:
-
-```bash
-aws logs put-retention-policy --profile <PROFILE> --log-group-name aws/spans --retention-in-days 14
-```
-
 ## 4. Verify
 
 1. Run **reaper** by hand (`gh workflow run reaper -R $R`). Against empty state
    it destroys nothing and proves the apply role and environment trust.
 2. Open a PR touching `demos/` and confirm **plan** passes.
 3. Run **demo-up**, approve it, then **demo-down**.
-4. After the first demo-up with the cost layer, check three assumptions:
-   - the harness accepted the application inference profile ARN as its model
-     (if not, set `use_application_inference_profile = false` in the module);
-   - `aws logs describe-log-groups --log-group-name-prefix /aws/bedrock-agentcore/runtimes/`
-     shows only the Terraform-managed group, so the service is not creating its own;
-   - the dashboard's token graphs fill in after one conversation. If they stay
-     empty, the `ModelId` dimension differs from the profile ARN: list it with
-     `aws cloudwatch list-metrics --namespace AWS/Bedrock --metric-name InputTokenCount`.
 
 If a run fails at `AssumeRoleWithWebIdentity`, compare the `sub` in the
 CloudTrail event against `OIDC_REPO`.
