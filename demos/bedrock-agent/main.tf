@@ -32,6 +32,7 @@ provider "aws" {
       ManagedBy = "terraform"
       Owner     = "zero2heroai"
       Teardown  = "nightly"
+      Customer  = var.customer
     }
   }
 }
@@ -40,4 +41,9 @@ module "agent" {
   source           = "../../modules/agentcore-harness"
   demo_name        = "bedrock-agent"
   foundation_model = var.foundation_model
+
+  input_price_per_mtok_usd  = var.input_price_per_mtok_usd
+  output_price_per_mtok_usd = var.output_price_per_mtok_usd
+  hourly_cost_alarm_usd     = var.hourly_cost_alarm_usd
+  alarm_topic_arn           = var.alarm_topic_arn
 }

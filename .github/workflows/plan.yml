@@ -18,6 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TF_VAR_expected_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
+      # Cost layer (all optional; empty values disable the priced series and alarm).
+      TF_VAR_input_price_per_mtok_usd: ${{ vars.INPUT_PRICE_PER_MTOK_USD }}
+      TF_VAR_output_price_per_mtok_usd: ${{ vars.OUTPUT_PRICE_PER_MTOK_USD }}
+      TF_VAR_alarm_topic_arn: ${{ secrets.ALARM_TOPIC_ARN }}
     defaults:
       run:
         working-directory: demos/bedrock-agent

@@ -53,6 +53,7 @@ data "aws_iam_policy_document" "execution" {
     resources = [
       "arn:${local.partition}:bedrock:*::foundation-model/*",
       "arn:${local.partition}:bedrock:${local.region}:${local.account_id}:inference-profile/*",
+      "arn:${local.partition}:bedrock:${local.region}:${local.account_id}:application-inference-profile/*",
     ]
   }
 
@@ -69,9 +70,12 @@ data "aws_iam_policy_document" "execution" {
     resources = ["*"]
   }
 
+  # No logs:CreateLogGroup: Terraform creates the runtime log group (cost.tf)
+  # so destroy removes it. If the service could create it, a group would be
+  # left behind after every demo with never-expire retention.
   statement {
     sid       = "LogsGroup"
-    actions   = ["logs:CreateLogGroup", "logs:DescribeLogStreams"]
+    actions   = ["logs:DescribeLogStreams"]
     resources = ["arn:${local.partition}:logs:${local.region}:${local.account_id}:log-group:/aws/bedrock-agentcore/runtimes/*"]
   }
   statement {
@@ -138,7 +142,7 @@ resource "aws_bedrockagentcore_harness" "this" {
 
   model {
     bedrock_model_config {
-      model_id = var.foundation_model
+      model_id = local.harness_model_id
     }
   }
 

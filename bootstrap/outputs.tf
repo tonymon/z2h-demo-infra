@@ -11,3 +11,8 @@ output "apply_role_arn" {
   description = "Set as GitHub secret AWS_ROLE_APPLY_ARN"
   value       = aws_iam_role.apply.arn
 }
+
+output "alerts_topic_arn" {
+  description = "Set as GitHub secret ALARM_TOPIC_ARN"
+  value       = aws_sns_topic.alerts.arn
+}

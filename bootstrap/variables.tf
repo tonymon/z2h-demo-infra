@@ -33,3 +33,9 @@ variable "budget_email" {
   description = "Where budget alarms are sent."
   type        = string
 }
+
+variable "trace_indexing_percentage" {
+  description = "Share of traces indexed as X-Ray trace summaries. All spans still land in aws/spans; 1 is the free tier."
+  type        = number
+  default     = 1
+}

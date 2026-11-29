@@ -168,6 +168,24 @@ data "aws_iam_policy_document" "plan" {
     resources = ["arn:aws:bedrock-agentcore:${var.region}:${local.account_id}:*"]
   }
   statement {
+    sid = "CostLayerRead"
+    actions = [
+      "bedrock:ListTagsForResource",
+      "logs:DescribeLogGroups",
+      "logs:ListTagsForResource",
+      "logs:ListTagsLogGroup",
+      "cloudwatch:GetDashboard",
+      "cloudwatch:DescribeAlarms",
+      "cloudwatch:ListTagsForResource",
+    ]
+    resources = [
+      "arn:aws:bedrock:${var.region}:${local.account_id}:application-inference-profile/*",
+      "arn:aws:logs:${var.region}:${local.account_id}:log-group:*",
+      "arn:aws:cloudwatch::${local.account_id}:dashboard/z2h-demo-*",
+      "arn:aws:cloudwatch:${var.region}:${local.account_id}:alarm:z2h-demo-*",
+    ]
+  }
+  statement {
     sid = "DemoRoleRead"
     actions = [
       "iam:GetRole",
@@ -254,6 +272,53 @@ data "aws_iam_policy_document" "apply" {
       values   = ["*bedrock-agentcore.amazonaws.com"]
     }
   }
+  # Cost layer (modules/agentcore-harness/cost.tf): the tagged application
+  # inference profile, the runtime log group, the dashboard and the alarm.
+  statement {
+    sid = "ApplicationInferenceProfiles"
+    actions = [
+      "bedrock:CreateInferenceProfile",
+      "bedrock:DeleteInferenceProfile",
+      "bedrock:GetInferenceProfile",
+      "bedrock:TagResource",
+      "bedrock:UntagResource",
+      "bedrock:ListTagsForResource",
+    ]
+    resources = [
+      "arn:aws:bedrock:${var.region}:${local.account_id}:application-inference-profile/*",
+      # CreateInferenceProfile is also authorized against the model it copies.
+      "arn:aws:bedrock:${var.region}:${local.account_id}:inference-profile/*",
+      "arn:aws:bedrock:*::foundation-model/*",
+    ]
+  }
+  statement {
+    sid = "RuntimeLogGroups"
+    actions = [
+      "logs:CreateLogGroup", "logs:DeleteLogGroup",
+      "logs:PutRetentionPolicy", "logs:DeleteRetentionPolicy",
+      "logs:TagResource", "logs:UntagResource", "logs:ListTagsForResource",
+      "logs:TagLogGroup", "logs:ListTagsLogGroup",
+    ]
+    resources = ["arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/bedrock-agentcore/runtimes/*"]
+  }
+  statement {
+    sid       = "LogGroupDescribe"
+    actions   = ["logs:DescribeLogGroups"]
+    resources = ["arn:aws:logs:${var.region}:${local.account_id}:log-group:*"]
+  }
+  statement {
+    sid       = "CostDashboards"
+    actions   = ["cloudwatch:PutDashboard", "cloudwatch:GetDashboard", "cloudwatch:DeleteDashboards"]
+    resources = ["arn:aws:cloudwatch::${local.account_id}:dashboard/z2h-demo-*"]
+  }
+  statement {
+    sid = "CostAlarms"
+    actions = [
+      "cloudwatch:PutMetricAlarm", "cloudwatch:DescribeAlarms", "cloudwatch:DeleteAlarms",
+      "cloudwatch:TagResource", "cloudwatch:UntagResource", "cloudwatch:ListTagsForResource",
+    ]
+    resources = ["arn:aws:cloudwatch:${var.region}:${local.account_id}:alarm:z2h-demo-*"]
+  }
   statement {
     sid = "DemoRolesOnly"
     actions = [
@@ -320,4 +385,87 @@ resource "aws_budgets_budget" "monthly" {
     notification_type          = "FORECASTED"
     subscriber_email_addresses = [var.budget_email]
   }
+}
+
+# Second budget, scoped to this repo's resources by the Project tag. The
+# account-wide budget above still catches anything untagged. Reads $0 until the
+# Project cost allocation tag is activated in Billing (docs/operating.md).
+resource "aws_budgets_budget" "demos_tagged" {
+  name         = "z2h-demo-tagged"
+  budget_type  = "COST"
+  limit_amount = var.monthly_budget_usd
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  cost_filter {
+    name   = "TagKeyValue"
+    values = ["user:Project$z2h-demo-infra"]
+  }
+
+  cost_types {
+    include_credit = false
+  }
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 50
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = [var.budget_email]
+  }
+}
+
+# ------------------------------------------------------------- alerts topic
+# Persistent, so the email subscription is confirmed once rather than on every
+# demo-up. Demo cost alarms publish here (GitHub secret ALARM_TOPIC_ARN).
+
+resource "aws_sns_topic" "alerts" {
+  name = "z2h-demo-alerts"
+}
+
+resource "aws_sns_topic_subscription" "alerts_email" {
+  topic_arn = aws_sns_topic.alerts.arn
+  protocol  = "email"
+  endpoint  = var.budget_email
+}
+
+# ------------------------------------------------- X-Ray Transaction Search
+# Account-level: send trace segments to CloudWatch Logs (aws/spans) so
+# per-conversation token usage can be queried. Spans are billed as log
+# ingestion; indexing into trace summaries is sampled at 1%, the free tier.
+
+resource "aws_cloudwatch_log_resource_policy" "transaction_search" {
+  policy_name = "z2h-xray-transaction-search"
+  policy_document = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "TransactionSearchXRayAccess"
+      Effect    = "Allow"
+      Principal = { Service = "xray.amazonaws.com" }
+      Action    = "logs:PutLogEvents"
+      Resource = [
+        "arn:aws:logs:${var.region}:${local.account_id}:log-group:aws/spans:*",
+        "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/application-signals/data:*",
+      ]
+      Condition = {
+        ArnLike      = { "aws:SourceArn" = "arn:aws:xray:${var.region}:${local.account_id}:*" }
+        StringEquals = { "aws:SourceAccount" = local.account_id }
+      }
+    }]
+  })
+}
+
+resource "aws_xray_trace_segment_destination" "this" {
+  destination = "CloudWatchLogs"
+  depends_on  = [aws_cloudwatch_log_resource_policy.transaction_search]
+}
+
+resource "aws_xray_indexing_rule" "default" {
+  name = "Default"
+  rule {
+    probabilistic {
+      desired_sampling_percentage = var.trace_indexing_percentage
+    }
+  }
+  depends_on = [aws_xray_trace_segment_destination.this]
 }
