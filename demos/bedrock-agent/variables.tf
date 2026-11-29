@@ -4,7 +4,7 @@ variable "region" {
 }
 
 variable "aws_profile" {
-  description = "Local runs only: pass \"personal\". Leave null in CI."
+  description = "Local runs only: the named profile (the Makefile passes PROFILE). Leave null in CI."
   type        = string
   default     = null
 }

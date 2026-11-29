@@ -1,7 +1,6 @@
 variable "aws_profile" {
-  description = "Named AWS CLI profile. Always pass this explicitly; never rely on the default profile."
+  description = "Named AWS CLI profile. Required, passed by the Makefile from PROFILE in local.mk; the default profile is never used."
   type        = string
-  default     = "personal"
 }
 
 variable "expected_account_id" {
@@ -17,7 +16,11 @@ variable "region" {
 variable "github_oidc_repo" {
   description = "Repo part of the OIDC sub claim GitHub sends for this repo, in its ID form: owner@owner_id/name@repo_id. Pinning the IDs means a renamed or recreated repo with the same name cannot assume the CI roles."
   type        = string
-  default     = "tonymon@8713186/z2h-demo-infra@1459180567"
+
+  validation {
+    condition     = can(regex("^[^@/]+@[0-9]+/[^@/]+@[0-9]+$", var.github_oidc_repo))
+    error_message = "Use the ID form owner@owner_id/name@repo_id. See docs/operating.md for how to look it up."
+  }
 }
 
 variable "monthly_budget_usd" {
