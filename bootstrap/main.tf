@@ -1,10 +1,10 @@
-# Bootstrap: the only layer applied by hand (once), from a laptop, with the
-# `personal` AWS profile. It creates what CI needs in order to run everything
+# Bootstrap: the only layer applied by hand (once), from a laptop, with an
+# explicitly named AWS CLI profile (PROFILE in local.mk). It creates what CI needs in order to run everything
 # else: remote state, GitHub OIDC trust (no stored AWS keys), two scoped roles,
 # and a spend alarm.
 #
 # Account guard: allowed_account_ids makes the AWS provider refuse to run
-# against any account other than the expected personal one.
+# against any account other than the expected one.
 
 terraform {
   required_version = ">= 1.10"
@@ -37,9 +37,10 @@ locals {
   account_id   = data.aws_caller_identity.current.account_id
   state_bucket = "z2h-demo-tfstate-${local.account_id}"
 
-  # OIDC subject claims GitHub presents. This repo's tokens carry the ID form
-  # (repo:owner@owner_id/name@repo_id:...), which CloudTrail showed on the
-  # first reaper run; the plain owner/name form is never sent.
+  # OIDC subject claims GitHub presents. Tokens for this repo carry the ID form
+  # (repo:owner@owner_id/name@repo_id:...), confirmed in CloudTrail on the
+  # first reaper run; the plain owner/name form is not sent. If your tokens
+  # differ, check the `sub` in CloudTrail's AssumeRoleWithWebIdentity event.
   plan_subjects = ["repo:${var.github_oidc_repo}:pull_request"]
   apply_subjects = [
     "repo:${var.github_oidc_repo}:environment:demo",        # manual approval required

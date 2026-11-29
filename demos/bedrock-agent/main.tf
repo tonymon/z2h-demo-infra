@@ -21,7 +21,7 @@ terraform {
 
 provider "aws" {
   region = var.region
-  # null in CI (credentials come from OIDC); "personal" for local runs.
+  # null in CI (credentials come from OIDC); PROFILE from local.mk for local runs.
   profile             = var.aws_profile
   allowed_account_ids = [var.expected_account_id]
 
