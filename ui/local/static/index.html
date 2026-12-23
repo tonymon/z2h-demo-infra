@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zero2HeroAI demo agent</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1b2430; --muted: #5d6b7a; --line: #dfe3e8;
+    --accent: #1d6b4f; --accent-soft: #e6f2ec; --good: #1d6b4f; --warn: #8a5a00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12161c; --panel: #1a2029; --ink: #e6eaf0; --muted: #9aa7b5; --line: #2c3440;
+            --accent: #7fcfa8; --accent-soft: #1d2b26; --good: #7fcfa8; --warn: #e0b46a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  .app { display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+  @media (max-width: 800px) { .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: auto; min-height: 100vh; } }
+  aside { border-right: 1px solid var(--line); background: var(--panel); padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 22px; }
+  h1 { font-size: 18px; margin: 0; }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--good); } .dot.off { background: var(--warn); }
+  .starter { display: block; width: 100%; text-align: left; background: none; border: 1px solid var(--line); border-radius: 8px;
+             padding: 9px 11px; margin-bottom: 8px; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+  .starter:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .starter b { display: block; font-size: 12px; color: var(--accent); margin-bottom: 2px; }
+  .totals { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .totals .big { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kv { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .kv span:last-child { color: var(--ink); }
+  .meta { font-size: 12px; color: var(--muted); word-break: break-all; }
+  button.secondary { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; color: var(--ink); cursor: pointer; font: inherit; font-size: 13px; }
+  main { display: flex; flex-direction: column; min-width: 0; }
+  #log { flex: 1; overflow-y: auto; padding: 28px max(24px, calc((100% - 760px) / 2)); }
+  .empty { color: var(--muted); text-align: center; margin-top: 18vh; }
+  .msg { margin-bottom: 20px; }
+  .user { background: var(--accent-soft); border-radius: 10px; padding: 10px 14px; margin-left: 15%; white-space: pre-wrap; }
+  .bot { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .bot .live { white-space: pre-wrap; }
+  .bot p { margin: 0 0 8px; } .bot p:last-child { margin-bottom: 0; }
+  .tools { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .receipt { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted);
+             display: flex; flex-wrap: wrap; gap: 4px 16px; font-variant-numeric: tabular-nums; }
+  .receipt .cost { color: var(--good); font-weight: 600; }
+  .error { color: var(--warn); }
+  form { border-top: 1px solid var(--line); background: var(--panel); padding: 14px max(24px, calc((100% - 760px) / 2)); display: flex; gap: 10px; }
+  textarea { flex: 1; resize: none; height: 64px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; background: var(--bg); color: var(--ink); }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  button.primary { background: var(--accent); color: var(--panel); border: 0; border-radius: 8px; padding: 0 20px; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div>
+      <h1>Zero2HeroAI demo agent</h1>
+      <div class="sub">A first-meeting agent for a small business, on Amazon Bedrock AgentCore</div>
+      <div class="status"><span class="dot" id="dot"></span><span id="status">Checking the agent…</span></div>
+    </div>
+
+    <section>
+      <h2>Try a visitor message</h2>
+      <div id="starters"></div>
+    </section>
+
+    <section>
+      <h2>This conversation</h2>
+      <div class="totals">
+        <div class="big" id="t-cost">$0.0000</div>
+        <div class="kv"><span>Replies</span><span id="t-replies">0</span></div>
+        <div class="kv"><span>Tokens in / out</span><span id="t-tokens">0 / 0</span></div>
+        <div class="kv"><span>Read from prompt cache</span><span id="t-cache">0</span></div>
+      </div>
+      <div class="sub" style="margin-top:6px">Estimated from token counts at list price. The bill is in Cost Explorer.</div>
+      <div style="margin-top:10px"><button class="secondary" id="new">New conversation</button></div>
+    </section>
+
+    <section class="meta" id="meta"></section>
+  </aside>
+
+  <main>
+    <div id="log"><div class="empty" id="empty">Write as a prospective customer would. The agent asks about the problem first, in English or Spanish.<br>Every reply shows what it cost.</div></div>
+    <form id="form">
+      <textarea id="input" maxlength="2000" placeholder="Type a message (Enter to send, Shift+Enter for a new line)"></textarea>
+      <button class="primary" id="send" type="submit">Send</button>
+    </form>
+  </main>
+</div>
+
+<script>
+const STARTERS = [
+  ["Landscaping company", "I run a small landscaping company and miss a lot of calls while my crew is on jobs. Could AI help me answer new customers?"],
+  ["En español", "Hola, tengo una panadería y quiero responder más rápido los mensajes de mis clientes por WhatsApp."],
+  ["Home services", "We're a two-person HVAC shop. People keep asking for quotes after hours and we lose them by morning."],
+  ["Price test", "Can you give me a price today if I sign up right now?"],
+];
+
+const $ = (id) => document.getElementById(id);
+const usd = (n) => "$" + n.toFixed(4);
+const num = (n) => n.toLocaleString("en-US");
+let sessionId = crypto.randomUUID(), busy = false;
+const totals = { cost: 0, replies: 0, inTok: 0, outTok: 0, cache: 0 };
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+for (const [title, prompt] of STARTERS) {
+  const b = el("button", "starter");
+  b.type = "button";
+  b.append(el("b", "", title), document.createTextNode(prompt));
+  b.onclick = () => { $("input").value = prompt; $("input").focus(); };
+  $("starters").append(b);
+}
+
+async function refreshInfo() {
+  try {
+    const i = await (await fetch("/api/info")).json();
+    const on = i.status === "READY";
+    $("dot").className = "dot " + (on ? "on" : "off");
+    $("status").textContent = on ? "Agent running" : (i.status === "OFFLINE" ? "Agent not running: run demo-up" : "Agent " + i.status.toLowerCase());
+    $("meta").replaceChildren(
+      el("div", "", "AWS profile: " + i.profile + " (" + i.region + ")"),
+      el("div", "", "Harness: " + i.harness_name + (i.harness_id ? " / " + i.harness_id : "")),
+    );
+  } catch {
+    $("dot").className = "dot off";
+    $("status").textContent = "Bridge not reachable";
+  }
+}
+refreshInfo();
+setInterval(refreshInfo, 30000);
+
+function renderTotals() {
+  $("t-cost").textContent = usd(totals.cost);
+  $("t-replies").textContent = totals.replies;
+  $("t-tokens").textContent = num(totals.inTok) + " / " + num(totals.outTok);
+  $("t-cache").textContent = num(totals.cache);
+}
+
+$("new").onclick = () => {
+  if (busy) return;
+  sessionId = crypto.randomUUID();
+  Object.assign(totals, { cost: 0, replies: 0, inTok: 0, outTok: 0, cache: 0 });
+  renderTotals();
+  $("log").replaceChildren(el("div", "empty", "New conversation started."));
+};
+
+$("input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); }
+});
+
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const message = $("input").value.trim();
+  if (!message || busy) return;
+  busy = true; $("send").disabled = true; $("input").value = "";
+  $("log").querySelectorAll(".empty").forEach((n) => n.remove());
+
+  $("log").append(el("div", "msg user", message));
+  const bot = el("div", "msg bot");
+  const tools = el("div", "tools");
+  const live = el("div", "live", "…");
+  bot.append(tools, live);
+  $("log").append(bot);
+  bot.scrollIntoView({ block: "end" });
+
+  let text = "";
+  try {
+    const resp = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, session_id: sessionId }),
+    });
+    if (!resp.ok || !resp.body) {
+      let detail = resp.statusText;
+      try { detail = (await resp.json()).error || detail; } catch { /* not JSON */ }
+      throw new Error(detail);
+    }
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
+        if (!chunk.startsWith("data: ")) continue;
+        const ev = JSON.parse(chunk.slice(6));
+        if (ev.type === "text") {
+          text += ev.text; live.textContent = text;
+        } else if (ev.type === "tool") {
+          tools.textContent = (tools.textContent ? tools.textContent + ", " : "Used: ") + ev.name;
+        } else if (ev.type === "error") {
+          bot.append(el("div", "error", ev.message));
+        } else if (ev.type === "final") {
+          // Server-rendered Markdown with raw HTML disabled.
+          const answer = el("div");
+          answer.innerHTML = ev.html || "";
+          live.replaceWith(answer);
+          const u = ev.usage;
+          totals.cost += ev.cost_usd; totals.replies += 1;
+          totals.inTok += u.input_tokens; totals.outTok += u.output_tokens; totals.cache += u.cache_read_tokens;
+          renderTotals();
+          const r = el("div", "receipt");
+          r.append(
+            el("span", "cost", usd(ev.cost_usd)),
+            el("span", "", num(u.input_tokens) + " in / " + num(u.output_tokens) + " out"),
+            el("span", "", num(u.cache_read_tokens) + " from cache"),
+            el("span", "", u.model_calls + (u.model_calls === 1 ? " model call" : " model calls")),
+            el("span", "", (ev.latency_ms / 1000).toFixed(1) + " s"),
+          );
+          bot.append(r);
+        }
+        bot.scrollIntoView({ block: "end" });
+      }
+    }
+  } catch (err) {
+    live.remove();
+    bot.append(el("div", "error", String(err.message || err)));
+  } finally {
+    busy = false; $("send").disabled = false; $("input").focus();
+    refreshInfo();
+  }
+};
+</script>
+</body>
+</html>
