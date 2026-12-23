@@ -59,3 +59,13 @@ up: whoami
 down: whoami
 	$(TF_INIT)
 	cd demos/$(DEMO) && terraform destroy -var="aws_profile=$(PROFILE)" -var="expected_account_id=$(EXPECTED)" -var="foundation_model=$(or $(MODEL),unused)"
+
+# Local web UI for the demo agent: http://127.0.0.1:8765, signed by PROFILE.
+# Start it any time; it shows "not running" until demo-up has created the harness.
+.PHONY: ui ui-test
+ui: whoami
+	@command -v uv >/dev/null || (echo "Install uv first: brew install uv"; exit 1)
+	cd ui/local && uv run python server.py --profile $(PROFILE) --region $(REGION)
+
+ui-test:
+	cd ui/local && uv run --group dev pytest -q

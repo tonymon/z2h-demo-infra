@@ -6,3 +6,6 @@
 crash.log
 .DS_Store
 local.mk
+.venv/
+__pycache__/
+.pytest_cache/

@@ -14,6 +14,7 @@ show the bill.*
 | `bootstrap/` | Applied once by hand: S3 state bucket, GitHub OIDC trust, a read-only **plan** role, a scoped **apply** role, and a monthly budget alarm. |
 | `modules/agentcore-harness/` | A Bedrock AgentCore harness (AWS's managed agent loop) and its least-privilege execution role. |
 | `demos/bedrock-agent/` | Root stack for demo 1. Remote state in S3 with native locking. |
+| `ui/local/` | A local web chat for the demo agent on 127.0.0.1, signed by your own SSO profile (`make ui`). Shows tokens and an estimated cost under every reply. |
 | `.github/workflows/plan.yml` | On PRs: format check, Checkov scan, validate, plan with a **read-only** role. |
 | `.github/workflows/apply.yml` | Manual `demo-up`, behind the `demo` environment's required reviewer. |
 | `.github/workflows/destroy.yml` | Manual `demo-down`, same gate. |

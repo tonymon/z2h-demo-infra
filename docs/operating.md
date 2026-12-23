@@ -95,3 +95,28 @@ make plan MODEL=<model-or-inference-profile-id>
 make up   MODEL=<model-or-inference-profile-id>
 make down
 ```
+
+## Local web UI
+
+A chat page on your own machine for showing the agent in a meeting, in place of a
+terminal script. It calls the harness with your SSO profile, binds to 127.0.0.1
+only, and creates nothing in AWS.
+
+```bash
+aws sso login --profile z2h        # or your alias
+make ui PROFILE=z2h                # http://127.0.0.1:8765
+```
+
+- Start it before or after **demo-up**. It finds the harness by name every
+  minute, so a new harness ID after each demo-up needs no edit and no restart.
+  Until the harness exists, the page says the agent is not running.
+- It sends only the visitor's message. The model, prompt and tools come from
+  Terraform; the bridge never passes overrides to `InvokeHarness`.
+- The cost under each reply is an estimate from token counts at list price
+  (Claude Sonnet 4.6 by default). A US cross-region inference profile can cost
+  more; set `Z2H_PRICE_INPUT`, `Z2H_PRICE_OUTPUT`, `Z2H_PRICE_CACHE_READ` and
+  `Z2H_PRICE_CACHE_WRITE` (USD per million tokens) to match the Bedrock pricing
+  page. Cost Explorer and AgentCore Observability remain the bill.
+- Only the page it serves can call it: requests from other origins or hosts
+  are refused, so another browser tab cannot spend tokens on your account.
+- `make ui-test` runs its tests offline.
